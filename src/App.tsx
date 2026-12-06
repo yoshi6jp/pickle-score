@@ -1,5 +1,6 @@
 import { useReducer, useState } from "react";
 import {
+  FiAlertTriangle,
   FiArrowLeft,
   FiArrowRight,
   FiCheck,
@@ -11,6 +12,7 @@ import {
   FiUsers,
   FiVolume2,
   FiVolumeX,
+  FiX,
 } from "react-icons/fi";
 import "./App.css";
 
@@ -44,6 +46,90 @@ const initialState: MatchState = {
   winner: null,
   history: [],
 };
+
+const matchStorageKey = "rally-score.match.v1";
+const matchStorageVersion = 1;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isMatchSnapshot(value: unknown): value is MatchSnapshot {
+  if (!isRecord(value) || !Array.isArray(value.scores) || value.scores.length !== 2) {
+    return false;
+  }
+
+  const [firstScore, secondScore] = value.scores;
+  const mode = value.mode;
+  const serverNumber = value.serverNumber;
+  const winner = value.winner;
+
+  return (
+    (mode === null || mode === "singles" || mode === "doubles") &&
+    value.scores.every(
+      (score: unknown) =>
+        typeof score === "number" && Number.isSafeInteger(score) && score >= 0,
+    ) &&
+    typeof firstScore === "number" &&
+    typeof secondScore === "number" &&
+    isTeam(value.servingTeam) &&
+    (serverNumber === 1 || serverNumber === 2) &&
+    (mode !== "singles" || serverNumber === 1) &&
+    typeof value.openingServe === "boolean" &&
+    (value.serveCourt === "left" || value.serveCourt === "right") &&
+    (winner === null || isTeam(winner))
+  );
+}
+
+function isMatchState(value: unknown): value is MatchState {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  const history = value.history;
+  return (
+    Array.isArray(history) &&
+    history.length <= 30 &&
+    isMatchSnapshot(value) &&
+    history.every(isMatchSnapshot)
+  );
+}
+
+function readStoredMatch(): { state: MatchState; warning: string | null } {
+  if (typeof window === "undefined") {
+    return { state: initialState, warning: null };
+  }
+
+  try {
+    const stored = window.localStorage.getItem(matchStorageKey);
+    if (stored === null) {
+      return { state: initialState, warning: null };
+    }
+
+    const parsed: unknown = JSON.parse(stored);
+    if (
+      !isRecord(parsed) ||
+      parsed.version !== matchStorageVersion ||
+      !isMatchState(parsed.match)
+    ) {
+      return {
+        state: initialState,
+        warning: "保存データを読み込めなかったため、新しい状態で開始しました。",
+      };
+    }
+
+    return { state: parsed.match, warning: null };
+  } catch {
+    return {
+      state: initialState,
+      warning: "保存データを読み込めなかったため、新しい状態で開始しました。",
+    };
+  }
+}
+
+function isTeam(value: unknown): value is Team {
+  return value === 0 || value === 1;
+}
 
 const teams: Array<{
   id: Team;
@@ -146,17 +232,37 @@ function matchReducer(state: MatchState, action: Action): MatchState {
 }
 
 function App() {
-  const [match, dispatch] = useReducer(matchReducer, initialState);
+  const [storedMatch] = useState(readStoredMatch);
+  const [match, dispatch] = useReducer(matchReducer, storedMatch.state);
   const [selectedMode, setSelectedMode] = useState<MatchMode | null>(null);
   const [showModePicker, setShowModePicker] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [storageLoadWarning, setStorageLoadWarning] = useState(storedMatch.warning);
+  const [storageSaveError, setStorageSaveError] = useState<string | null>(null);
   const speechSupported =
     typeof window !== "undefined" &&
     "speechSynthesis" in window &&
     typeof SpeechSynthesisUtterance !== "undefined";
   const serveCourt = match.serveCourt;
   const isSelectingMode = match.mode === null || showModePicker;
+
+  const dispatchMatch = (action: Action): MatchState => {
+    const nextMatch = matchReducer(match, action);
+    dispatch(action);
+    try {
+      window.localStorage.setItem(
+        matchStorageKey,
+        JSON.stringify({ version: matchStorageVersion, match: nextMatch }),
+      );
+      setStorageSaveError(null);
+    } catch {
+      setStorageSaveError(
+        "試合状態を端末に保存できませんでした。再読込すると変更が失われる可能性があります。",
+      );
+    }
+    return nextMatch;
+  };
 
   const speakScoreCall = (scoreState: MatchSnapshot) => {
     if (!speechSupported || scoreState.mode === null) {
@@ -196,8 +302,7 @@ function App() {
     const action: Action = team === match.servingTeam
       ? { type: "point" }
       : { type: "fault" };
-    const nextMatch = matchReducer(match, action);
-    dispatch(action);
+    const nextMatch = dispatchMatch(action);
 
     if (voiceEnabled) {
       speakScoreCall(nextMatch);
@@ -249,7 +354,7 @@ function App() {
               type="button"
               aria-label="試合をリセット"
               title="試合をリセット"
-              onClick={() => dispatch({ type: "reset" })}
+              onClick={() => dispatchMatch({ type: "reset" })}
             >
               <FiRefreshCw aria-hidden="true" />
             </button>
@@ -262,6 +367,26 @@ function App() {
           <div className="alert alert-error voice-feedback" role="status">
             <FiVolumeX aria-hidden="true" />
             <span>{voiceError}</span>
+          </div>
+        )}
+        {(storageLoadWarning || storageSaveError) && (
+          <div className="alert alert-warning persistence-feedback" role="status">
+            <FiAlertTriangle aria-hidden="true" />
+            <div>
+              {storageLoadWarning && <p>{storageLoadWarning}</p>}
+              {storageSaveError && <p>{storageSaveError}</p>}
+            </div>
+            <button
+              className="btn btn-ghost btn-xs"
+              type="button"
+              aria-label="保存に関する通知を閉じる"
+              onClick={() => {
+                setStorageLoadWarning(null);
+                setStorageSaveError(null);
+              }}
+            >
+              <FiX aria-hidden="true" />
+            </button>
           </div>
         )}
 
@@ -348,7 +473,7 @@ function App() {
               disabled={selectedMode === null}
               onClick={() => {
                 if (selectedMode !== null) {
-                  dispatch({ type: "start", mode: selectedMode });
+                  dispatchMatch({ type: "start", mode: selectedMode });
                   setShowModePicker(false);
                 }
               }}
@@ -530,7 +655,7 @@ function App() {
               <button
                 className="btn btn-outline btn-sm"
                 type="button"
-                onClick={() => dispatch({ type: "undo" })}
+                onClick={() => dispatchMatch({ type: "undo" })}
                 disabled={match.history.length === 0}
               >
                 <FiRotateCcw aria-hidden="true" /> UNDO

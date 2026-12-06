@@ -1022,3 +1022,87 @@ a:focus-visible {
     width: 128px;
   }
 }
+
+@media (orientation: landscape) and (min-width: 768px) and (max-width: 1366px) and (min-height: 600px) {
+  .app-navbar {
+    min-height: calc(58px + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    padding-inline: max(24px, env(safe-area-inset-left)) max(24px, env(safe-area-inset-right));
+  }
+
+  .app-container {
+    width: min(1180px, calc(100% - 48px));
+    padding-top: 18px;
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+  }
+
+  .setup-stage {
+    padding-top: 0;
+  }
+
+  .match-stage {
+    display: grid;
+    grid-template-areas:
+      "heading heading"
+      "winner winner"
+      "scoreboard serve"
+      "scoreboard actions"
+      "scoreboard hint";
+    grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.75fr);
+    gap: 10px 18px;
+  }
+
+  .match-heading {
+    grid-area: heading;
+    margin-bottom: 0;
+  }
+
+  .winner-alert {
+    grid-area: winner;
+    margin: 0;
+  }
+
+  .scoreboard {
+    grid-area: scoreboard;
+  }
+
+  .team-card.card {
+    padding: 16px 20px 18px;
+  }
+
+  .team-score-row {
+    min-height: clamp(120px, 19vh, 150px);
+  }
+
+  .team-score {
+    font-size: clamp(90px, 12vh, 126px);
+  }
+
+  .serve-card {
+    grid-area: serve;
+  }
+
+  .serve-card-body {
+    padding: 14px;
+  }
+
+  .mini-court {
+    width: clamp(140px, 17vw, 190px);
+  }
+
+  .match-actions {
+    grid-area: actions;
+    margin: 0;
+  }
+
+  .match-actions .btn {
+    min-height: 46px;
+    flex: 1;
+  }
+
+  .interaction-hint {
+    grid-area: hint;
+    margin: 0;
+    align-self: start;
+  }
+}
