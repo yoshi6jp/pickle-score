@@ -1,16 +1,20 @@
-import { useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
+  FiAlertTriangle,
   FiArrowLeft,
   FiArrowRight,
   FiCheck,
+  FiMoon,
   FiPlus,
   FiRefreshCw,
   FiRotateCcw,
+  FiSun,
   FiTarget,
   FiUser,
   FiUsers,
   FiVolume2,
   FiVolumeX,
+  FiX,
 } from "react-icons/fi";
 import "./App.css";
 
@@ -44,6 +48,117 @@ const initialState: MatchState = {
   winner: null,
   history: [],
 };
+
+const matchStorageKey = "rally-score.match.v1";
+const matchStorageVersion = 1;
+const wakeLockStorageKey = "rally-score.screen-awake.v1";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isMatchSnapshot(value: unknown): value is MatchSnapshot {
+  if (!isRecord(value) || !Array.isArray(value.scores) || value.scores.length !== 2) {
+    return false;
+  }
+
+  const [firstScore, secondScore] = value.scores;
+  const mode = value.mode;
+  const serverNumber = value.serverNumber;
+  const winner = value.winner;
+
+  return (
+    (mode === null || mode === "singles" || mode === "doubles") &&
+    value.scores.every(
+      (score: unknown) =>
+        typeof score === "number" && Number.isSafeInteger(score) && score >= 0,
+    ) &&
+    typeof firstScore === "number" &&
+    typeof secondScore === "number" &&
+    isTeam(value.servingTeam) &&
+    (serverNumber === 1 || serverNumber === 2) &&
+    (mode !== "singles" || serverNumber === 1) &&
+    typeof value.openingServe === "boolean" &&
+    (value.serveCourt === "left" || value.serveCourt === "right") &&
+    (winner === null || isTeam(winner))
+  );
+}
+
+function isMatchState(value: unknown): value is MatchState {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  const history = value.history;
+  return (
+    Array.isArray(history) &&
+    history.length <= 30 &&
+    isMatchSnapshot(value) &&
+    history.every(isMatchSnapshot)
+  );
+}
+
+function readStoredMatch(): { state: MatchState; warning: string | null } {
+  if (typeof window === "undefined") {
+    return { state: initialState, warning: null };
+  }
+
+  try {
+    const stored = window.localStorage.getItem(matchStorageKey);
+    if (stored === null) {
+      return { state: initialState, warning: null };
+    }
+
+    const parsed: unknown = JSON.parse(stored);
+    if (
+      !isRecord(parsed) ||
+      parsed.version !== matchStorageVersion ||
+      !isMatchState(parsed.match)
+    ) {
+      return {
+        state: initialState,
+        warning: "保存データを読み込めなかったため、新しい状態で開始しました。",
+      };
+    }
+
+    return { state: parsed.match, warning: null };
+  } catch {
+    return {
+      state: initialState,
+      warning: "保存データを読み込めなかったため、新しい状態で開始しました。",
+    };
+  }
+}
+
+function readWakeLockPreference(): { enabled: boolean; warning: string | null } {
+  if (typeof window === "undefined") {
+    return { enabled: false, warning: null };
+  }
+
+  try {
+    const stored = window.localStorage.getItem(wakeLockStorageKey);
+    if (stored !== null && stored !== "true" && stored !== "false") {
+      return {
+        enabled: false,
+        warning: "保存されている画面維持の設定が無効なため、OFFにしました。",
+      };
+    }
+
+    return {
+      enabled: stored === "true",
+      warning: null,
+    };
+  } catch {
+    return {
+      enabled: false,
+      warning: "画面維持の設定を読み込めませんでした。",
+    };
+  }
+}
+
+function isTeam(value: unknown): value is Team {
+  return value === 0 || value === 1;
+}
 
 const teams: Array<{
   id: Team;
@@ -146,17 +261,178 @@ function matchReducer(state: MatchState, action: Action): MatchState {
 }
 
 function App() {
-  const [match, dispatch] = useReducer(matchReducer, initialState);
+  const [storedMatch] = useState(readStoredMatch);
+  const [match, dispatch] = useReducer(matchReducer, storedMatch.state);
   const [selectedMode, setSelectedMode] = useState<MatchMode | null>(null);
   const [showModePicker, setShowModePicker] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [storageLoadWarning, setStorageLoadWarning] = useState(storedMatch.warning);
+  const [storageSaveError, setStorageSaveError] = useState<string | null>(null);
+  const screenWakeLockSupported =
+    typeof navigator !== "undefined" && "wakeLock" in navigator;
+  const [storedWakeLockPreference] = useState(readWakeLockPreference);
+  const [keepScreenOn, setKeepScreenOn] = useState(
+    screenWakeLockSupported && storedWakeLockPreference.enabled,
+  );
+  const wakeLockPreferenceRef = useRef(keepScreenOn);
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+  const wakeLockRequestIdRef = useRef(0);
+  const [wakeLockError, setWakeLockError] = useState(
+    screenWakeLockSupported
+      ? null
+      : "このブラウザーでは画面維持機能を利用できません。",
+  );
+  const [wakeLockPreferenceError, setWakeLockPreferenceError] = useState(
+    storedWakeLockPreference.warning,
+  );
   const speechSupported =
     typeof window !== "undefined" &&
     "speechSynthesis" in window &&
     typeof SpeechSynthesisUtterance !== "undefined";
   const serveCourt = match.serveCourt;
   const isSelectingMode = match.mode === null || showModePicker;
+
+  const updateWakeLockPreference = useCallback((enabled: boolean) => {
+    wakeLockPreferenceRef.current = enabled;
+    setKeepScreenOn(enabled);
+
+    try {
+      window.localStorage.setItem(wakeLockStorageKey, String(enabled));
+      setWakeLockPreferenceError(null);
+    } catch {
+      setWakeLockPreferenceError("画面維持の設定を端末に保存できませんでした。");
+    }
+  }, []);
+
+  const releaseWakeLock = useCallback((reportError = true) => {
+    wakeLockRequestIdRef.current += 1;
+    const sentinel = wakeLockRef.current;
+    wakeLockRef.current = null;
+    if (!sentinel) {
+      return;
+    }
+
+    void sentinel.release().catch((error: unknown) => {
+      const message =
+        error instanceof Error ? error.message : "原因を特定できないエラーです。";
+      if (reportError) {
+        setWakeLockError(`画面維持を解除できませんでした: ${message}`);
+      } else {
+        console.error("Failed to release the screen wake lock.", error);
+      }
+    });
+  }, []);
+
+  const requestWakeLock = useCallback(async () => {
+    if (
+      !screenWakeLockSupported ||
+      !wakeLockPreferenceRef.current ||
+      document.visibilityState !== "visible"
+    ) {
+      return;
+    }
+
+    if (wakeLockRef.current && !wakeLockRef.current.released) {
+      return;
+    }
+    wakeLockRef.current = null;
+
+    const requestId = ++wakeLockRequestIdRef.current;
+    try {
+      const sentinel = await navigator.wakeLock.request("screen");
+      if (
+        requestId !== wakeLockRequestIdRef.current ||
+        !wakeLockPreferenceRef.current ||
+        document.visibilityState !== "visible"
+      ) {
+        void sentinel.release().catch((error: unknown) => {
+          console.error("Failed to release a stale screen wake lock.", error);
+        });
+        return;
+      }
+
+      wakeLockRef.current = sentinel;
+      setWakeLockError(null);
+      sentinel.addEventListener(
+        "release",
+        () => {
+          if (wakeLockRef.current !== sentinel) {
+            return;
+          }
+
+          wakeLockRef.current = null;
+          if (
+            document.visibilityState === "visible" &&
+            wakeLockPreferenceRef.current
+          ) {
+            updateWakeLockPreference(false);
+            setWakeLockError(
+              "画面維持がシステムによって解除されました。必要なら設定をもう一度ONにしてください。",
+            );
+          }
+        },
+        { once: true },
+      );
+    } catch (error) {
+      if (requestId !== wakeLockRequestIdRef.current) {
+        return;
+      }
+
+      updateWakeLockPreference(false);
+      const details = error instanceof Error ? `: ${error.message}` : "";
+      setWakeLockError(`画面維持を有効にできませんでした${details}`);
+    }
+  }, [screenWakeLockSupported, updateWakeLockPreference]);
+
+  useEffect(() => {
+    if (!keepScreenOn || !screenWakeLockSupported) {
+      return;
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void requestWakeLock();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const requestFrame = window.requestAnimationFrame(() => {
+      void requestWakeLock();
+    });
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.cancelAnimationFrame(requestFrame);
+      releaseWakeLock(false);
+    };
+  }, [
+    keepScreenOn,
+    releaseWakeLock,
+    requestWakeLock,
+    screenWakeLockSupported,
+  ]);
+
+  const dispatchMatch = (action: Action): MatchState => {
+    const nextMatch = matchReducer(match, action);
+    dispatch(action);
+    try {
+      window.localStorage.setItem(
+        matchStorageKey,
+        JSON.stringify({ version: matchStorageVersion, match: nextMatch }),
+      );
+      setStorageSaveError(null);
+    } catch {
+      setStorageSaveError(
+        "試合状態を端末に保存できませんでした。再読込すると変更が失われる可能性があります。",
+      );
+    }
+
+    if (match.winner === null && nextMatch.winner !== null && keepScreenOn) {
+      updateWakeLockPreference(false);
+      releaseWakeLock();
+    }
+    return nextMatch;
+  };
 
   const speakScoreCall = (scoreState: MatchSnapshot) => {
     if (!speechSupported || scoreState.mode === null) {
@@ -196,8 +472,7 @@ function App() {
     const action: Action = team === match.servingTeam
       ? { type: "point" }
       : { type: "fault" };
-    const nextMatch = matchReducer(match, action);
-    dispatch(action);
+    const nextMatch = dispatchMatch(action);
 
     if (voiceEnabled) {
       speakScoreCall(nextMatch);
@@ -243,13 +518,40 @@ function App() {
             {voiceEnabled ? <FiVolume2 aria-hidden="true" /> : <FiVolumeX aria-hidden="true" />}
             <span>{speechSupported ? `VOICE ${voiceEnabled ? "ON" : "OFF"}` : "VOICE N/A"}</span>
           </button>
+          <button
+            className={`btn btn-sm ${keepScreenOn ? "btn-success btn-soft" : "btn-ghost"} wake-lock-toggle`}
+            type="button"
+            disabled={!screenWakeLockSupported}
+            aria-label={`画面維持 ${keepScreenOn ? "オン" : "オフ"}`}
+            aria-pressed={keepScreenOn}
+            title={
+              screenWakeLockSupported
+                ? "画面が暗くならないようにします"
+                : "このブラウザーでは画面維持機能を利用できません"
+            }
+            onClick={() => {
+              const nextEnabled = !keepScreenOn;
+              updateWakeLockPreference(nextEnabled);
+              setWakeLockError(null);
+              if (!nextEnabled) {
+                releaseWakeLock();
+              }
+            }}
+          >
+            {keepScreenOn ? <FiSun aria-hidden="true" /> : <FiMoon aria-hidden="true" />}
+            <span>
+              {!screenWakeLockSupported
+                ? "SCREEN N/A"
+                : `SCREEN ${keepScreenOn ? "ON" : "OFF"}`}
+            </span>
+          </button>
           {match.mode && !showModePicker && (
             <button
               className="btn btn-square btn-ghost reset-button"
               type="button"
               aria-label="試合をリセット"
               title="試合をリセット"
-              onClick={() => dispatch({ type: "reset" })}
+              onClick={() => dispatchMatch({ type: "reset" })}
             >
               <FiRefreshCw aria-hidden="true" />
             </button>
@@ -262,6 +564,42 @@ function App() {
           <div className="alert alert-error voice-feedback" role="status">
             <FiVolumeX aria-hidden="true" />
             <span>{voiceError}</span>
+          </div>
+        )}
+        {wakeLockError && (
+          <div className="alert alert-warning wake-lock-feedback" role="status">
+            <FiAlertTriangle aria-hidden="true" />
+            <span>{wakeLockError}</span>
+            <button
+              className="btn btn-ghost btn-xs"
+              type="button"
+              aria-label="画面維持の通知を閉じる"
+              onClick={() => setWakeLockError(null)}
+            >
+              <FiX aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        {(storageLoadWarning || storageSaveError || wakeLockPreferenceError) && (
+          <div className="alert alert-warning persistence-feedback" role="status">
+            <FiAlertTriangle aria-hidden="true" />
+            <div>
+              {storageLoadWarning && <p>{storageLoadWarning}</p>}
+              {storageSaveError && <p>{storageSaveError}</p>}
+              {wakeLockPreferenceError && <p>{wakeLockPreferenceError}</p>}
+            </div>
+            <button
+              className="btn btn-ghost btn-xs"
+              type="button"
+              aria-label="保存に関する通知を閉じる"
+              onClick={() => {
+                setStorageLoadWarning(null);
+                setStorageSaveError(null);
+                setWakeLockPreferenceError(null);
+              }}
+            >
+              <FiX aria-hidden="true" />
+            </button>
           </div>
         )}
 
@@ -348,7 +686,7 @@ function App() {
               disabled={selectedMode === null}
               onClick={() => {
                 if (selectedMode !== null) {
-                  dispatch({ type: "start", mode: selectedMode });
+                  dispatchMatch({ type: "start", mode: selectedMode });
                   setShowModePicker(false);
                 }
               }}
@@ -530,7 +868,7 @@ function App() {
               <button
                 className="btn btn-outline btn-sm"
                 type="button"
-                onClick={() => dispatch({ type: "undo" })}
+                onClick={() => dispatchMatch({ type: "undo" })}
                 disabled={match.history.length === 0}
               >
                 <FiRotateCcw aria-hidden="true" /> UNDO
