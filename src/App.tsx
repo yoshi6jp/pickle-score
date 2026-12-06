@@ -1,12 +1,14 @@
-import { useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
   FiAlertTriangle,
   FiArrowLeft,
   FiArrowRight,
   FiCheck,
+  FiMoon,
   FiPlus,
   FiRefreshCw,
   FiRotateCcw,
+  FiSun,
   FiTarget,
   FiUser,
   FiUsers,
@@ -49,6 +51,7 @@ const initialState: MatchState = {
 
 const matchStorageKey = "rally-score.match.v1";
 const matchStorageVersion = 1;
+const wakeLockStorageKey = "rally-score.screen-awake.v1";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -123,6 +126,32 @@ function readStoredMatch(): { state: MatchState; warning: string | null } {
     return {
       state: initialState,
       warning: "保存データを読み込めなかったため、新しい状態で開始しました。",
+    };
+  }
+}
+
+function readWakeLockPreference(): { enabled: boolean; warning: string | null } {
+  if (typeof window === "undefined") {
+    return { enabled: false, warning: null };
+  }
+
+  try {
+    const stored = window.localStorage.getItem(wakeLockStorageKey);
+    if (stored !== null && stored !== "true" && stored !== "false") {
+      return {
+        enabled: false,
+        warning: "保存されている画面維持の設定が無効なため、OFFにしました。",
+      };
+    }
+
+    return {
+      enabled: stored === "true",
+      warning: null,
+    };
+  } catch {
+    return {
+      enabled: false,
+      warning: "画面維持の設定を読み込めませんでした。",
     };
   }
 }
@@ -240,12 +269,148 @@ function App() {
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [storageLoadWarning, setStorageLoadWarning] = useState(storedMatch.warning);
   const [storageSaveError, setStorageSaveError] = useState<string | null>(null);
+  const screenWakeLockSupported =
+    typeof navigator !== "undefined" && "wakeLock" in navigator;
+  const [storedWakeLockPreference] = useState(readWakeLockPreference);
+  const [keepScreenOn, setKeepScreenOn] = useState(
+    screenWakeLockSupported && storedWakeLockPreference.enabled,
+  );
+  const wakeLockPreferenceRef = useRef(keepScreenOn);
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+  const wakeLockRequestIdRef = useRef(0);
+  const [wakeLockError, setWakeLockError] = useState(
+    screenWakeLockSupported
+      ? null
+      : "このブラウザーでは画面維持機能を利用できません。",
+  );
+  const [wakeLockPreferenceError, setWakeLockPreferenceError] = useState(
+    storedWakeLockPreference.warning,
+  );
   const speechSupported =
     typeof window !== "undefined" &&
     "speechSynthesis" in window &&
     typeof SpeechSynthesisUtterance !== "undefined";
   const serveCourt = match.serveCourt;
   const isSelectingMode = match.mode === null || showModePicker;
+
+  const updateWakeLockPreference = useCallback((enabled: boolean) => {
+    wakeLockPreferenceRef.current = enabled;
+    setKeepScreenOn(enabled);
+
+    try {
+      window.localStorage.setItem(wakeLockStorageKey, String(enabled));
+      setWakeLockPreferenceError(null);
+    } catch {
+      setWakeLockPreferenceError("画面維持の設定を端末に保存できませんでした。");
+    }
+  }, []);
+
+  const releaseWakeLock = useCallback((reportError = true) => {
+    wakeLockRequestIdRef.current += 1;
+    const sentinel = wakeLockRef.current;
+    wakeLockRef.current = null;
+    if (!sentinel) {
+      return;
+    }
+
+    void sentinel.release().catch((error: unknown) => {
+      const message =
+        error instanceof Error ? error.message : "原因を特定できないエラーです。";
+      if (reportError) {
+        setWakeLockError(`画面維持を解除できませんでした: ${message}`);
+      } else {
+        console.error("Failed to release the screen wake lock.", error);
+      }
+    });
+  }, []);
+
+  const requestWakeLock = useCallback(async () => {
+    if (
+      !screenWakeLockSupported ||
+      !wakeLockPreferenceRef.current ||
+      document.visibilityState !== "visible"
+    ) {
+      return;
+    }
+
+    if (wakeLockRef.current && !wakeLockRef.current.released) {
+      return;
+    }
+    wakeLockRef.current = null;
+
+    const requestId = ++wakeLockRequestIdRef.current;
+    try {
+      const sentinel = await navigator.wakeLock.request("screen");
+      if (
+        requestId !== wakeLockRequestIdRef.current ||
+        !wakeLockPreferenceRef.current ||
+        document.visibilityState !== "visible"
+      ) {
+        void sentinel.release().catch((error: unknown) => {
+          console.error("Failed to release a stale screen wake lock.", error);
+        });
+        return;
+      }
+
+      wakeLockRef.current = sentinel;
+      setWakeLockError(null);
+      sentinel.addEventListener(
+        "release",
+        () => {
+          if (wakeLockRef.current !== sentinel) {
+            return;
+          }
+
+          wakeLockRef.current = null;
+          if (
+            document.visibilityState === "visible" &&
+            wakeLockPreferenceRef.current
+          ) {
+            updateWakeLockPreference(false);
+            setWakeLockError(
+              "画面維持がシステムによって解除されました。必要なら設定をもう一度ONにしてください。",
+            );
+          }
+        },
+        { once: true },
+      );
+    } catch (error) {
+      if (requestId !== wakeLockRequestIdRef.current) {
+        return;
+      }
+
+      updateWakeLockPreference(false);
+      const details = error instanceof Error ? `: ${error.message}` : "";
+      setWakeLockError(`画面維持を有効にできませんでした${details}`);
+    }
+  }, [screenWakeLockSupported, updateWakeLockPreference]);
+
+  useEffect(() => {
+    if (!keepScreenOn || !screenWakeLockSupported) {
+      return;
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void requestWakeLock();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const requestFrame = window.requestAnimationFrame(() => {
+      void requestWakeLock();
+    });
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.cancelAnimationFrame(requestFrame);
+      releaseWakeLock(false);
+    };
+  }, [
+    keepScreenOn,
+    releaseWakeLock,
+    requestWakeLock,
+    screenWakeLockSupported,
+  ]);
 
   const dispatchMatch = (action: Action): MatchState => {
     const nextMatch = matchReducer(match, action);
@@ -260,6 +425,11 @@ function App() {
       setStorageSaveError(
         "試合状態を端末に保存できませんでした。再読込すると変更が失われる可能性があります。",
       );
+    }
+
+    if (match.winner === null && nextMatch.winner !== null && keepScreenOn) {
+      updateWakeLockPreference(false);
+      releaseWakeLock();
     }
     return nextMatch;
   };
@@ -348,6 +518,33 @@ function App() {
             {voiceEnabled ? <FiVolume2 aria-hidden="true" /> : <FiVolumeX aria-hidden="true" />}
             <span>{speechSupported ? `VOICE ${voiceEnabled ? "ON" : "OFF"}` : "VOICE N/A"}</span>
           </button>
+          <button
+            className={`btn btn-sm ${keepScreenOn ? "btn-success btn-soft" : "btn-ghost"} wake-lock-toggle`}
+            type="button"
+            disabled={!screenWakeLockSupported}
+            aria-label={`画面維持 ${keepScreenOn ? "オン" : "オフ"}`}
+            aria-pressed={keepScreenOn}
+            title={
+              screenWakeLockSupported
+                ? "画面が暗くならないようにします"
+                : "このブラウザーでは画面維持機能を利用できません"
+            }
+            onClick={() => {
+              const nextEnabled = !keepScreenOn;
+              updateWakeLockPreference(nextEnabled);
+              setWakeLockError(null);
+              if (!nextEnabled) {
+                releaseWakeLock();
+              }
+            }}
+          >
+            {keepScreenOn ? <FiSun aria-hidden="true" /> : <FiMoon aria-hidden="true" />}
+            <span>
+              {!screenWakeLockSupported
+                ? "SCREEN N/A"
+                : `SCREEN ${keepScreenOn ? "ON" : "OFF"}`}
+            </span>
+          </button>
           {match.mode && !showModePicker && (
             <button
               className="btn btn-square btn-ghost reset-button"
@@ -369,12 +566,27 @@ function App() {
             <span>{voiceError}</span>
           </div>
         )}
-        {(storageLoadWarning || storageSaveError) && (
+        {wakeLockError && (
+          <div className="alert alert-warning wake-lock-feedback" role="status">
+            <FiAlertTriangle aria-hidden="true" />
+            <span>{wakeLockError}</span>
+            <button
+              className="btn btn-ghost btn-xs"
+              type="button"
+              aria-label="画面維持の通知を閉じる"
+              onClick={() => setWakeLockError(null)}
+            >
+              <FiX aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        {(storageLoadWarning || storageSaveError || wakeLockPreferenceError) && (
           <div className="alert alert-warning persistence-feedback" role="status">
             <FiAlertTriangle aria-hidden="true" />
             <div>
               {storageLoadWarning && <p>{storageLoadWarning}</p>}
               {storageSaveError && <p>{storageSaveError}</p>}
+              {wakeLockPreferenceError && <p>{wakeLockPreferenceError}</p>}
             </div>
             <button
               className="btn btn-ghost btn-xs"
@@ -383,6 +595,7 @@ function App() {
               onClick={() => {
                 setStorageLoadWarning(null);
                 setStorageSaveError(null);
+                setWakeLockPreferenceError(null);
               }}
             >
               <FiX aria-hidden="true" />
