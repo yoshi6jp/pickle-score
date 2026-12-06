@@ -1,0 +1,56 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700;800&display=swap");
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: pickle --default;
+}
+@plugin "daisyui/theme" {
+  name: "pickle";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: #ffffff;
+  --color-base-200: #f4f6f1;
+  --color-base-300: #e2e8de;
+  --color-base-content: #24352e;
+  --color-primary: #294b39;
+  --color-primary-content: #ffffff;
+  --color-secondary: #d67456;
+  --color-secondary-content: #ffffff;
+  --color-accent: #d3ef6a;
+  --color-accent-content: #24352e;
+  --color-neutral: #24352e;
+  --color-neutral-content: #ffffff;
+  --color-info: #e8f0db;
+  --color-info-content: #3e5736;
+  --color-success: #6f9344;
+  --color-success-content: #ffffff;
+  --color-warning: #e3b15d;
+  --color-warning-content: #3b301b;
+  --color-error: #bd5d4a;
+  --color-error-content: #ffffff;
+
+  --radius-selector: 0.75rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+:root {
+  font-family: "DM Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+}
