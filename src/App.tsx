@@ -490,9 +490,9 @@ function App() {
     <main className="app-shell" data-theme="pickle">
       <header className="navbar app-navbar">
         <div className="navbar-start">
-          <a className="brand" href="#" aria-label="Rally Score ホーム">
+          <a className="brand" href="#" aria-label="Pickleball Score ホーム">
             <span className="brand-mark"><FiTarget aria-hidden="true" /></span>
-            <span className="brand-name">rally<span>.</span></span>
+            <span className="brand-name">pickleball<span>.</span></span>
           </a>
         </div>
         <div className="navbar-end app-navbar-actions">
@@ -676,7 +676,7 @@ function App() {
               <FiCheck aria-hidden="true" />
               <div>
                 <strong>サイドアウト制 · 1セット11点</strong>
-                <p>得点できるのはサーブ側のみ。2点差がつくと勝利です。</p>
+                <p>得点できるのはサーブ側のみです。</p>
               </div>
             </div>
 
@@ -720,7 +720,7 @@ function App() {
                     {match.mode === "singles" ? <FiUser aria-hidden="true" /> : <FiUsers aria-hidden="true" />}
                     {match.mode === "singles" ? "SINGLES" : "DOUBLES"}
                   </span>
-                  <span className="format-rule">11 POINTS · WIN BY 2</span>
+                  <span className="format-rule">11 POINTS</span>
                 </div>
                 <button
                   className="btn btn-ghost btn-xs change-format-button"
@@ -748,7 +748,7 @@ function App() {
                   <span className="status-dot" />
                   GAME 01
                 </span>
-                <span className="badge badge-ghost">FIRST TO 11 · WIN BY 2</span>
+                <span className="badge badge-ghost">FIRST TO 11</span>
               </div>
 
               <div className="score-grid">
@@ -886,7 +886,7 @@ function App() {
             </div>
             <p className="interaction-hint">
               {match.winner !== null
-                ? "試合終了 · 11点先取、2点差で勝利"
+                ? "試合終了 · 11点先取"
                 : `サーブ側ボタン：+1点 · レシーブ側ボタン：得点なしで${match.mode === "doubles" && !match.openingServe && match.serverNumber === 1 ? "2番サーバーへ" : "サイドアウト"}`}
             </p>
           </section>

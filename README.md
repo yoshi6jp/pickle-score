@@ -33,7 +33,7 @@ See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rule
 
 ## Deploying to GitHub Pages
 
-The `Deploy to GitHub Pages` workflow builds the app and deploys it whenever changes are pushed to `main`. To enable it, open the repository's **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The app is then published at `https://yoshi6jp.github.io/pickle-score/`.
+The `Deploy to GitHub Pages` workflow builds the app and deploys it whenever changes are pushed to `main`. To enable it, open the repository's **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. Open the published app: [Pickleball Score](https://yoshi6jp.github.io/pickle-score/).
 
 ## Tablet and offline use
 
@@ -44,4 +44,4 @@ Open the app once while online and wait for it to finish loading so its app file
 
 The current match and undo history are saved only in that browser on that device. They are restored after a reload, but are not synced to other devices; clearing browser data removes them. Score announcements use the device's speech feature, so offline voice availability depends on its installed voices.
 
-The **SCREEN ON** setting uses the [Screen Wake Lock API](https://developer.mozilla.org/ja/docs/Web/API/Screen_Wake_Lock_API) to prevent the display from dimming while Rally Score is visible. It is off by default, and the preference is saved on the device. Browsers may release the lock when the app is hidden or due to power-saving policies; it is requested again when the app becomes visible. The setting turns off automatically when a match ends. This feature requires a supported browser and a secure context (HTTPS).
+The **SCREEN ON** setting uses the [Screen Wake Lock API](https://developer.mozilla.org/ja/docs/Web/API/Screen_Wake_Lock_API) to prevent the display from dimming while Pickleball Score is visible. It is off by default, and the preference is saved on the device. Browsers may release the lock when the app is hidden or due to power-saving policies; it is requested again when the app becomes visible. The setting turns off automatically when a match ends. This feature requires a supported browser and a secure context (HTTPS).

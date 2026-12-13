@@ -17,8 +17,8 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["pickleball.svg", "apple-touch-icon.png"],
       manifest: {
-        name: "Rally Score — Pickleball Scoreboard",
-        short_name: "Rally Score",
+        name: "Pickleball Score — Pickleball Scoreboard",
+        short_name: "Pickleball Score",
         description: "ピックルボールのスコアを、シンプルに見やすく。",
         theme_color: "#f6f7f2",
         background_color: "#f4f6f1",
