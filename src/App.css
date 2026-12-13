@@ -82,6 +82,15 @@
   letter-spacing: 0.05em;
 }
 
+.share-toggle {
+  min-height: 44px;
+  gap: 6px;
+  padding-inline: 10px;
+  font-family: "DM Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 8px;
+  letter-spacing: 0.05em;
+}
+
 .reset-button {
   width: 36px;
   height: 36px;
@@ -713,6 +722,12 @@ a:focus-visible {
     font-size: 7px;
   }
 
+  .share-toggle {
+    min-height: 36px;
+    padding-inline: 6px;
+    font-size: 7px;
+  }
+
   .reset-button {
     width: 32px;
     height: 32px;
@@ -1010,6 +1025,29 @@ a:focus-visible {
 @media (max-width: 430px) {
   .status-badge {
     display: none;
+  }
+
+  .brand-name {
+    font-size: 18px;
+  }
+
+  .voice-toggle,
+  .wake-lock-toggle,
+  .share-toggle {
+    width: 32px;
+    min-height: 32px;
+    padding-inline: 0;
+  }
+
+  .voice-toggle > span,
+  .wake-lock-toggle > span,
+  .share-toggle > span {
+    display: none;
+  }
+
+  .reset-button {
+    width: 32px;
+    height: 32px;
   }
 }
 

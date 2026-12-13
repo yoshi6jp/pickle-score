@@ -484,28 +484,33 @@ function App() {
   };
 
   const shareMatch = async () => {
-    if (!shareSupported || match.mode === null) {
+    if (!shareSupported) {
       return;
     }
 
-    const servingTeam = teams[match.servingTeam];
-    const scoreCall = [
-      match.scores[match.servingTeam],
-      match.scores[match.servingTeam === 0 ? 1 : 0],
-      ...(match.mode === "doubles" ? [match.serverNumber] : []),
-    ].join("–");
-    const details = [
-      `試合形式: ${match.mode === "singles" ? "シングルス" : "ダブルス"}`,
-      `${teams[0].label} ${match.scores[0]} - ${teams[1].label} ${match.scores[1]}`,
-      `コール: ${scoreCall}`,
-      `サーブ: ${servingTeam.label} チーム、${match.serveCourt === "right" ? "右" : "左"}コート${match.mode === "doubles" ? `、サーバー ${match.serverNumber}` : ""}`,
-      ...(match.winner === null ? [] : [`勝利: ${teams[match.winner].label} チーム`]),
-    ];
+    const text = match.mode === null
+      ? "ピックルボールのスコアを記録できるアプリです。"
+      : (() => {
+          const servingTeam = teams[match.servingTeam];
+          const scoreCall = [
+            match.scores[match.servingTeam],
+            match.scores[match.servingTeam === 0 ? 1 : 0],
+            ...(match.mode === "doubles" ? [match.serverNumber] : []),
+          ].join("–");
+          const details = [
+            `試合形式: ${match.mode === "singles" ? "シングルス" : "ダブルス"}`,
+            `${teams[0].label} ${match.scores[0]} - ${teams[1].label} ${match.scores[1]}`,
+            `コール: ${scoreCall}`,
+            `サーブ: ${servingTeam.label} チーム、${match.serveCourt === "right" ? "右" : "左"}コート${match.mode === "doubles" ? `、サーバー ${match.serverNumber}` : ""}`,
+            ...(match.winner === null ? [] : [`勝利: ${teams[match.winner].label} チーム`]),
+          ];
+          return `ピックルボールのスコア\n${details.join("\n")}`;
+        })();
 
     try {
       await navigator.share({
         title: "Pickleball Score",
-        text: `ピックルボールのスコア\n${details.join("\n")}`,
+        text,
         url: window.location.href,
       });
       setShareError(null);
@@ -543,6 +548,23 @@ function App() {
             <span className="status-dot" />
             {statusLabel}
           </span>
+          <button
+            className="btn btn-sm btn-ghost share-toggle"
+            type="button"
+            disabled={!shareSupported}
+            aria-label={match.mode === null ? "アプリを共有" : "試合スコアを共有"}
+            title={
+              shareSupported
+                ? match.mode === null
+                  ? "アプリのリンクを共有します"
+                  : "試合スコアとこのページのリンクを共有します"
+                : "このブラウザーでは共有機能を利用できません"
+            }
+            onClick={() => void shareMatch()}
+          >
+            <FiShare2 aria-hidden="true" />
+            <span>SHARE</span>
+          </button>
           <button
             className={`btn btn-sm ${voiceEnabled ? "btn-success btn-soft" : "btn-ghost"} voice-toggle`}
             type="button"
@@ -929,20 +951,6 @@ function App() {
                 disabled={match.history.length === 0}
               >
                 <FiRotateCcw aria-hidden="true" /> UNDO
-              </button>
-              <button
-                className="btn btn-outline btn-sm share-match-button"
-                type="button"
-                disabled={!shareSupported}
-                aria-label="試合スコアを共有"
-                title={
-                  shareSupported
-                    ? "試合スコアとこのページのリンクを共有します"
-                    : "このブラウザーでは共有機能を利用できません"
-                }
-                onClick={() => void shareMatch()}
-              >
-                <FiShare2 aria-hidden="true" /> SHARE
               </button>
               <button
                 className="btn btn-primary btn-sm call-score-button"
