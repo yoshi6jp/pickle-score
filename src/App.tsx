@@ -488,29 +488,9 @@ function App() {
       return;
     }
 
-    const text = match.mode === null
-      ? "ピックルボールのスコアを記録できるアプリです。"
-      : (() => {
-          const servingTeam = teams[match.servingTeam];
-          const scoreCall = [
-            match.scores[match.servingTeam],
-            match.scores[match.servingTeam === 0 ? 1 : 0],
-            ...(match.mode === "doubles" ? [match.serverNumber] : []),
-          ].join("–");
-          const details = [
-            `試合形式: ${match.mode === "singles" ? "シングルス" : "ダブルス"}`,
-            `${teams[0].label} ${match.scores[0]} - ${teams[1].label} ${match.scores[1]}`,
-            `コール: ${scoreCall}`,
-            `サーブ: ${servingTeam.label} チーム、${match.serveCourt === "right" ? "右" : "左"}コート${match.mode === "doubles" ? `、サーバー ${match.serverNumber}` : ""}`,
-            ...(match.winner === null ? [] : [`勝利: ${teams[match.winner].label} チーム`]),
-          ];
-          return `ピックルボールのスコア\n${details.join("\n")}`;
-        })();
-
     try {
       await navigator.share({
         title: "Pickleball Score",
-        text,
         url: window.location.href,
       });
       setShareError(null);
@@ -549,24 +529,21 @@ function App() {
             {statusLabel}
           </span>
           <button
-            className="btn btn-sm btn-ghost share-toggle"
+            className="btn btn-square btn-ghost header-icon-button"
             type="button"
             disabled={!shareSupported}
-            aria-label={match.mode === null ? "アプリを共有" : "試合スコアを共有"}
+            aria-label="アプリのURLを共有"
             title={
               shareSupported
-                ? match.mode === null
-                  ? "アプリのリンクを共有します"
-                  : "試合スコアとこのページのリンクを共有します"
+                ? "アプリのURLを共有します"
                 : "このブラウザーでは共有機能を利用できません"
             }
             onClick={() => void shareMatch()}
           >
             <FiShare2 aria-hidden="true" />
-            <span>SHARE</span>
           </button>
           <button
-            className={`btn btn-sm ${voiceEnabled ? "btn-success btn-soft" : "btn-ghost"} voice-toggle`}
+            className={`btn btn-square header-icon-button ${voiceEnabled ? "btn-success btn-soft" : "btn-ghost"}`}
             type="button"
             disabled={!speechSupported}
             aria-label={`英語の音声コール ${voiceEnabled ? "オン" : "オフ"}`}
@@ -581,10 +558,9 @@ function App() {
             }}
           >
             {voiceEnabled ? <FiVolume2 aria-hidden="true" /> : <FiVolumeX aria-hidden="true" />}
-            <span>{speechSupported ? `VOICE ${voiceEnabled ? "ON" : "OFF"}` : "VOICE N/A"}</span>
           </button>
           <button
-            className={`btn btn-sm ${keepScreenOn ? "btn-success btn-soft" : "btn-ghost"} wake-lock-toggle`}
+            className={`btn btn-square header-icon-button ${keepScreenOn ? "btn-success btn-soft" : "btn-ghost"}`}
             type="button"
             disabled={!screenWakeLockSupported}
             aria-label={`画面維持 ${keepScreenOn ? "オン" : "オフ"}`}
@@ -604,15 +580,10 @@ function App() {
             }}
           >
             {keepScreenOn ? <FiSun aria-hidden="true" /> : <FiMoon aria-hidden="true" />}
-            <span>
-              {!screenWakeLockSupported
-                ? "SCREEN N/A"
-                : `SCREEN ${keepScreenOn ? "ON" : "OFF"}`}
-            </span>
           </button>
           {match.mode && !showModePicker && (
             <button
-              className="btn btn-square btn-ghost reset-button"
+              className="btn btn-square btn-ghost header-icon-button"
               type="button"
               aria-label="試合をリセット"
               title="試合をリセット"
