@@ -66,34 +66,16 @@
   background: var(--color-success);
 }
 
-.voice-toggle {
-  gap: 6px;
-  font-family: "DM Mono", "SFMono-Regular", Consolas, monospace;
-  font-size: 8px;
-  letter-spacing: 0.05em;
-}
-
-.wake-lock-toggle {
+.header-icon-button {
+  width: 44px;
+  height: 44px;
   min-height: 44px;
-  gap: 6px;
-  padding-inline: 10px;
-  font-family: "DM Mono", "SFMono-Regular", Consolas, monospace;
-  font-size: 8px;
-  letter-spacing: 0.05em;
+  padding: 0;
 }
 
-.share-toggle {
-  min-height: 44px;
-  gap: 6px;
-  padding-inline: 10px;
-  font-family: "DM Mono", "SFMono-Regular", Consolas, monospace;
-  font-size: 8px;
-  letter-spacing: 0.05em;
-}
-
-.reset-button {
-  width: 36px;
-  height: 36px;
+.header-icon-button > svg {
+  width: 22px;
+  height: 22px;
 }
 
 .app-container {
@@ -712,27 +694,6 @@ a:focus-visible {
     white-space: nowrap;
   }
 
-  .voice-toggle {
-    padding-inline: 8px;
-    font-size: 7px;
-  }
-
-  .wake-lock-toggle {
-    padding-inline: 6px;
-    font-size: 7px;
-  }
-
-  .share-toggle {
-    min-height: 36px;
-    padding-inline: 6px;
-    font-size: 7px;
-  }
-
-  .reset-button {
-    width: 32px;
-    height: 32px;
-  }
-
   .app-container {
     width: min(100% - 28px, 480px);
     padding-top: 30px;
@@ -1031,29 +992,15 @@ a:focus-visible {
     font-size: 18px;
   }
 
-  .voice-toggle,
-  .wake-lock-toggle,
-  .share-toggle {
-    width: 32px;
-    min-height: 32px;
-    padding-inline: 0;
-  }
-
-  .voice-toggle > span,
-  .wake-lock-toggle > span,
-  .share-toggle > span {
-    display: none;
-  }
-
-  .reset-button {
-    width: 32px;
-    height: 32px;
-  }
 }
 
 @media (max-width: 360px) {
   .app-navbar {
     padding-inline: 12px;
+  }
+
+  .brand-name {
+    font-size: 16px;
   }
 
   .status-badge {
