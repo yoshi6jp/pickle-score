@@ -8,6 +8,7 @@ import {
   FiPlus,
   FiRefreshCw,
   FiRotateCcw,
+  FiShare2,
   FiSun,
   FiTarget,
   FiUser,
@@ -267,6 +268,7 @@ function App() {
   const [showModePicker, setShowModePicker] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
   const [storageLoadWarning, setStorageLoadWarning] = useState(storedMatch.warning);
   const [storageSaveError, setStorageSaveError] = useState<string | null>(null);
   const screenWakeLockSupported =
@@ -290,6 +292,8 @@ function App() {
     typeof window !== "undefined" &&
     "speechSynthesis" in window &&
     typeof SpeechSynthesisUtterance !== "undefined";
+  const shareSupported =
+    typeof navigator !== "undefined" && typeof navigator.share === "function";
   const serveCourt = match.serveCourt;
   const isSelectingMode = match.mode === null || showModePicker;
 
@@ -479,6 +483,45 @@ function App() {
     }
   };
 
+  const shareMatch = async () => {
+    if (!shareSupported || match.mode === null) {
+      return;
+    }
+
+    const servingTeam = teams[match.servingTeam];
+    const scoreCall = [
+      match.scores[match.servingTeam],
+      match.scores[match.servingTeam === 0 ? 1 : 0],
+      ...(match.mode === "doubles" ? [match.serverNumber] : []),
+    ].join("–");
+    const details = [
+      `試合形式: ${match.mode === "singles" ? "シングルス" : "ダブルス"}`,
+      `${teams[0].label} ${match.scores[0]} - ${teams[1].label} ${match.scores[1]}`,
+      `コール: ${scoreCall}`,
+      `サーブ: ${servingTeam.label} チーム、${match.serveCourt === "right" ? "右" : "左"}コート${match.mode === "doubles" ? `、サーバー ${match.serverNumber}` : ""}`,
+      ...(match.winner === null ? [] : [`勝利: ${teams[match.winner].label} チーム`]),
+    ];
+
+    try {
+      await navigator.share({
+        title: "Pickleball Score",
+        text: `ピックルボールのスコア\n${details.join("\n")}`,
+        url: window.location.href,
+      });
+      setShareError(null);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return;
+      }
+
+      setShareError(
+        error instanceof Error
+          ? `スコアを共有できませんでした: ${error.message}`
+          : "スコアを共有できませんでした。",
+      );
+    }
+  };
+
   const statusLabel =
     match.mode === null
       ? "READY TO PLAY"
@@ -564,6 +607,20 @@ function App() {
           <div className="alert alert-error voice-feedback" role="status">
             <FiVolumeX aria-hidden="true" />
             <span>{voiceError}</span>
+          </div>
+        )}
+        {shareError && (
+          <div className="alert alert-error share-feedback" role="status">
+            <FiAlertTriangle aria-hidden="true" />
+            <span>{shareError}</span>
+            <button
+              className="btn btn-ghost btn-xs"
+              type="button"
+              aria-label="共有エラーの通知を閉じる"
+              onClick={() => setShareError(null)}
+            >
+              <FiX aria-hidden="true" />
+            </button>
           </div>
         )}
         {wakeLockError && (
@@ -872,6 +929,20 @@ function App() {
                 disabled={match.history.length === 0}
               >
                 <FiRotateCcw aria-hidden="true" /> UNDO
+              </button>
+              <button
+                className="btn btn-outline btn-sm share-match-button"
+                type="button"
+                disabled={!shareSupported}
+                aria-label="試合スコアを共有"
+                title={
+                  shareSupported
+                    ? "試合スコアとこのページのリンクを共有します"
+                    : "このブラウザーでは共有機能を利用できません"
+                }
+                onClick={() => void shareMatch()}
+              >
+                <FiShare2 aria-hidden="true" /> SHARE
               </button>
               <button
                 className="btn btn-primary btn-sm call-score-button"
